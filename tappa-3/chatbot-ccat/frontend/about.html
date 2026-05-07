@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!--
+  ============================================================================
+  frontend/about.html — PAGINA ABOUT
+  ============================================================================
+  Pagina statica. Contenuto informativo sul progetto, versione, link utili.
+  Vedi anche: TAPPA1 § 4.3, § 6.7
+  ============================================================================
+-->
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chatbot CCat — About</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+</head>
+<body>
+
+  <header class="topbar" role="banner">
+    <div class="brand">🐈 Chatbot CCat</div>
+    <nav aria-label="Navigazione principale">
+      <a href="/">Chat</a>
+      <a href="/logs">Log</a>
+      <a href="/about" aria-current="page">About</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2>Chatbot CCat</h2>
+      <div class="panel-body">
+        <p>
+          Prototipo di chatbot web basato su
+          <a href="https://cheshirecat.ai/" target="_blank" rel="noopener">Cheshire Cat v1</a>
+          con knowledge base dichiarativa preconfigurata e argomenti
+          caricati da file YAML. Pensato per ambienti LAN o semi-trusted
+          come strumento di sperimentazione personale o di piccolo team.
+        </p>
+
+        <h3 style="margin-top: var(--sp-4);">Come funziona una sessione</h3>
+        <p>
+          All'apertura della pagina viene creata una nuova sessione effimera.
+          Scegli un argomento, compili le variabili iniziali e vedi il prompt
+          compilato che verrà inviato al bot al primo messaggio. Prima del
+          primo invio puoi modificare tutto; dopo il primo invio il prompt
+          si blocca e la conversazione continua liberamente.
+        </p>
+
+        <p>
+          La sessione scompare al reload della pagina. Per riprendere una
+          conversazione, <strong>esporta</strong> la memoria episodica come
+          file JSON prima di chiudere la tab, e <strong>reimportala</strong>
+          in una nuova sessione.
+        </p>
+
+        <h3 style="margin-top: var(--sp-4);">Privacy</h3>
+        <p>
+          La pagina <a href="/logs">Log</a> pubblica contiene solo metadati
+          sui prompt inviati (timestamp, argomento, variabili, prompt compilato).
+          Non contiene il testo dei messaggi scambiati, le risposte del bot
+          né le memorie conversazionali.
+        </p>
+
+        <h3 style="margin-top: var(--sp-4);">Versioni</h3>
+        <p style="font-family: var(--font-mono); font-size: var(--fs-sm);">
+          Cheshire Cat core: v1.x &middot;
+          Plugin custom: tappa 3 (in sviluppo) &middot;
+          Frontend: scheletro
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer" role="contentinfo">
+    <div>Chatbot CCat</div>
+    <div><a href="/">← torna alla chat</a></div>
+  </footer>
+
+</body>
+</html>

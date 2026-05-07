@@ -1,0 +1,47 @@
+# =============================================================================
+# frontend/domain/supporto-prodotto/topic.yaml
+# =============================================================================
+#
+# Topic d'esempio: assistenza guidata su un prodotto noto.
+# Usato per dimostrare il flusso preflight completo:
+#   selezione argomento → compilazione variabili → prompt compilato
+#
+# Schema completo: TAPPA1 § 4.2.
+# =============================================================================
+
+name: Supporto prodotto
+slug: supporto-prodotto
+version: "1.0.0"
+description: |
+  Assistenza guidata su un prodotto noto al sistema. Il bot si adatta
+  al nome del prodotto, al cliente e all'ambiente specificato.
+tags:
+  - supporto
+  - prodotto
+  - esempio
+
+prompt: |
+  Sei un assistente specializzato nel prodotto {{ product_name }}.
+  Rispondi in modo chiaro, sintetico e orientato a risolvere.
+
+  Contesto iniziale fornito dall'utente:
+  - Cliente / referente: {{ customer_name }}
+  - Ambiente operativo: {{ environment }}
+
+  Se la richiesta non è chiara, fai una singola domanda per capire meglio
+  prima di provare a rispondere. Se i documenti non coprono la richiesta,
+  dillo esplicitamente invece di inventare.
+
+variables:
+  - name: product_name
+    description: Nome del prodotto.
+    placeholder: Es. XYZ Suite
+    default: XYZ Suite
+  - name: customer_name
+    description: Nome del cliente o referente.
+    placeholder: Es. Mario Rossi
+    default: ""
+  - name: environment
+    description: Ambiente operativo o versione corrente.
+    placeholder: Es. produzione, test, v1.2.3
+    default: produzione

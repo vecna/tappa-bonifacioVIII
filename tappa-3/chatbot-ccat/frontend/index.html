@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<!--
+  ============================================================================
+  frontend/index.html — PAGINA CHAT (scheletro, tappa 3)
+  ============================================================================
+
+  Scopo:
+    DOM dello "scheletro" della pagina principale. Contiene tutti i
+    pannelli previsti (argomento, variabili, prompt, episodica, chat,
+    errori YAML). I contenuti dinamici sono popolati da assets/js/ui.js
+    in funzione dello stato gestito da state.js.
+
+  Filosofia:
+    - Scheletro fisso: ui.js aggiorna SOLO contenuti interni ai pannelli,
+      senza ricreare la struttura.
+    - Elementi hanno id stabili (#topic-select, #prompt-preview, ecc.)
+      usati come "contratti" dai moduli JS. Se un id cambia, ui.js va
+      aggiornato di conseguenza.
+    - Contenuti placeholder sono inline (es. "Seleziona un argomento…")
+      per avere un'esperienza minima anche prima che JS giri.
+
+  Script loading:
+    Tre tag nel <head> con defer:
+      1. js-yaml (classic, espone window.jsyaml)
+      2. nunjucks (classic, espone window.nunjucks)
+      3. app.js   (module)
+    defer garantisce l'esecuzione in ordine dopo il parsing del DOM,
+    quindi window.jsyaml e window.nunjucks esistono quando app.js parte.
+
+  Vedi anche:
+    assets/css/app.css   (stile)
+    assets/js/state.js   (store)
+    assets/js/ui.js      (rendering)
+    assets/js/app.js     (bootstrap)
+    TAPPA1 § 4.1         (elenco pannelli richiesti)
+    TAPPA1 § 11.4        (specifica pagine HTML)
+  ============================================================================
+-->
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chatbot CCat — Chat</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+
+  <!-- Librerie vendor caricate prima del modulo app.js.
+       'defer' mantiene l'ordine di esecuzione e differisce fino a DOM ready. -->
+  <script src="/assets/vendor/js-yaml.min.js" defer></script>
+  <script src="/assets/vendor/nunjucks.min.js" defer></script>
+  <script type="module" src="/assets/js/app.js"></script>
+</head>
+<body class="phase-preflight">
+
+  <!-- ========================================================================
+       TOP BAR con brand e navigazione
+       ======================================================================== -->
+  <header class="topbar" role="banner">
+    <div class="brand">🐈 Chatbot CCat</div>
+    <nav aria-label="Navigazione principale">
+      <a href="/" aria-current="page">Chat</a>
+      <a href="/logs">Log</a>
+      <a href="/about">About</a>
+    </nav>
+  </header>
+
+  <main>
+
+    <!-- ======================================================================
+         PANNELLO: ERRORI YAML (nascosto se nessun errore)
+         Popolato da ui.js renderYamlErrors() da state.yamlErrors.
+         ====================================================================== -->
+    <section id="yaml-errors" class="panel warning" hidden>
+      <h2>⚠️ Argomenti ignorati</h2>
+      <div class="panel-body">
+        <p>Alcuni file YAML degli argomenti non sono validi e sono stati scartati. Di seguito il dettaglio:</p>
+        <ul id="yaml-errors-list"></ul>
+      </div>
+    </section>
+
+
+    <!-- ======================================================================
+         PANNELLO 1: SELEZIONE ARGOMENTO
+         Dropdown popolato da topic-loader.js (tappa 4).
+         In tappa 3: solo opzione placeholder.
+         ====================================================================== -->
+    <section class="panel" aria-labelledby="h-topic">
+      <h2 id="h-topic">1. Argomento</h2>
+      <div class="panel-body">
+        <label for="topic-select">Scegli un argomento</label>
+        <select id="topic-select" aria-describedby="topic-description">
+          <option value="">— Seleziona —</option>
+          <!-- tappa 4: ui.js/topic-loader.js inietteranno qui gli <option> -->
+        </select>
+        <p id="topic-description" class="placeholder">
+          Seleziona un argomento per vederne la descrizione.
+        </p>
+      </div>
+    </section>
+
+
+    <!-- ======================================================================
+         PANNELLO 2: VARIABILI
+         Form generato dinamicamente in base a topicData.variables (tappa 4).
+         ====================================================================== -->
+    <section class="panel" aria-labelledby="h-vars">
+      <h2 id="h-vars">2. Variabili</h2>
+      <div class="panel-body">
+        <div id="variables-form">
+          <!-- ui.js popola questa area con <label> e <input> per ogni variable -->
+          <p class="placeholder">Nessuna variabile (seleziona prima un argomento).</p>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ======================================================================
+         PANNELLO 3: PROMPT COMPILATO
+         Due viste:
+           - #prompt-preview: sola lettura, con <mark> sui valori delle variabili
+           - #prompt-editor:  textarea editabile (tappa 4 gestisce il toggle)
+         In tappa 3: visibili entrambi, entrambi placeholder.
+         ====================================================================== -->
+    <section class="panel" aria-labelledby="h-prompt">
+      <h2 id="h-prompt">3. Prompt compilato</h2>
+      <div class="panel-body">
+        <p style="color: var(--c-text-muted); font-size: var(--fs-sm);">
+          Il prompt viene compilato dal template dell'argomento sostituendo i valori delle variabili.
+          Le porzioni <mark>evidenziate così</mark> provengono da ciò che hai digitato.
+          Puoi modificarlo prima del primo invio; dopo diventa di sola lettura.
+        </p>
+
+        <div id="prompt-preview" aria-live="polite">
+          <em class="placeholder">Il prompt compilato apparirà qui dopo aver scelto un argomento e inserito le variabili (tappa 4).</em>
+        </div>
+
+        <label for="prompt-editor" style="margin-top: var(--sp-4);">Modifica prompt</label>
+        <textarea
+          id="prompt-editor"
+          aria-label="Editor del prompt compilato"
+          placeholder="Compilabile dopo la selezione di un argomento."></textarea>
+      </div>
+    </section>
+
+
+    <!-- ======================================================================
+         PANNELLO 4: MEMORIA EPISODICA
+         Tappa 7: cabla export/import/reset verso gli endpoint del plugin.
+         ====================================================================== -->
+    <section class="panel" aria-labelledby="h-episodic">
+      <h2 id="h-episodic">4. Memoria episodica</h2>
+      <div class="panel-body">
+        <dl class="episodic-grid">
+          <dt>Stato</dt>       <dd id="episodic-state">empty</dd>
+          <dt>Item</dt>        <dd id="episodic-count">—</dd>
+          <dt>Dimensione</dt>  <dd id="episodic-bytes">—</dd>
+          <dt>Aggiornato</dt>  <dd id="episodic-updated">—</dd>
+        </dl>
+
+        <div class="episodic-actions">
+          <button type="button" id="episodic-export-btn" disabled>Esporta JSON</button>
+          <button type="button" id="episodic-import-btn" disabled>Importa JSON…</button>
+          <button type="button" id="episodic-reset-btn" class="danger" disabled>Reset</button>
+          <!-- Hidden file input per import, attivato dal pulsante Import -->
+          <input type="file" id="episodic-import-file" accept="application/json" hidden>
+        </div>
+
+        <p class="placeholder" style="margin-top: var(--sp-3); font-size: var(--fs-sm);">
+          Cablatura completa alla tappa 7.
+        </p>
+      </div>
+    </section>
+
+
+    <!-- ======================================================================
+         PANNELLO 5: CHAT
+         Tappa 5: cabla WebSocket e rendering messaggi.
+         In tappa 3: area messaggi vuota, form con handler stub.
+         ====================================================================== -->
+    <section class="panel" aria-labelledby="h-chat">
+      <h2 id="h-chat">5. Chat</h2>
+      <div class="panel-body">
+        <div id="chat-messages" aria-live="polite" role="log">
+          <p class="placeholder">La conversazione apparirà qui dopo il primo invio (tappa 5).</p>
+        </div>
+
+        <form id="chat-form" class="form-row" autocomplete="off" style="margin-top: var(--sp-4);">
+          <input
+            type="text"
+            id="chat-input"
+            placeholder="Scrivi un messaggio…"
+            aria-label="Messaggio da inviare">
+          <button type="submit" class="primary">Invia</button>
+        </form>
+      </div>
+    </section>
+
+  </main>
+
+
+  <!-- ========================================================================
+       FOOTER: indicatori di stato sessione e WS, pulsante "Ricomincia"
+       ======================================================================== -->
+  <footer class="footer" role="contentinfo">
+    <div>
+      <span id="ws-indicator" class="status-dot" title="WebSocket non connesso"></span>
+      Sessione <code id="session-id">—</code>
+    </div>
+    <div>
+      <button type="button" id="reset-session-btn">Ricomincia</button>
+    </div>
+  </footer>
+
+</body>
+</html>

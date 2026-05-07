@@ -1,0 +1,736 @@
+# =============================================================================
+# openapi.yaml
+# =============================================================================
+#
+# Scopo:
+#   Specifica OpenAPI 3.1 degli endpoint HTTP pubblici esposti dal plugin
+#   custom del Cheshire Cat v1 sotto il prefix /public/api.
+#
+# Fonte di verità:
+#   Questo file è la fonte di verità del contratto HTTP tra browser e
+#   plugin. In caso di divergenza tra questo file e l'implementazione,
+#   il file ha ragione e l'implementazione è un bug.
+#
+# Copertura:
+#   - 7 endpoint di gestione sessione (bootstrap, status, export, import,
+#     reset, purge) e log (lista, dettaglio).
+#   - Spec degli error response.
+#
+# Fuori scopo:
+#   - Endpoint core di Cheshire Cat (documentati nativamente su /docs).
+#   - WebSocket chat (contratto in TAPPA1 sezione 6; OpenAPI 3.1 supporta
+#     WebSocket, ma qui teniamo la spec focalizzata sull'HTTP per non
+#     duplicare con la documentazione di progetto).
+#
+# Visualizzazione:
+#   Compatibile con Swagger UI, Redoc, Stoplight, Scalar, ecc.
+#
+# =============================================================================
+
+openapi: 3.1.0
+
+info:
+  title: Chatbot CCat — Plugin custom, API pubbliche
+  version: 1.0.0
+  description: |
+    API pubbliche del plugin custom per il prototipo chatbot web basato
+    su Cheshire Cat v1.
+
+    Tutti gli endpoint sono sotto il prefix `/public/api`.
+
+    Auth: nessuna in v1. Il progetto è pensato per ambienti LAN/semi-trusted.
+    Se il deploy richiede hardening, considerare `CCAT_API_KEY` e Basic Auth
+    nginx davanti a questi endpoint.
+
+    ## Semantica delle sessioni
+    - Il `session_id` è un identificatore effimero generato dal browser
+      (formato suggerito: `s-<uuid4>`).
+    - Il bootstrap di una sessione si fa UNA SOLA VOLTA. Chiamarlo due
+      volte per lo stesso id è un errore 409.
+    - Il `session_id` coincide con lo `user_id` lato CCat — è l'unica
+      chiave.
+
+    ## Privacy dei log
+    Gli endpoint `/logs` NON espongono mai:
+    - il `session_id`
+    - il testo dei messaggi utente o delle risposte del bot
+    - il contenuto recuperato dalla dichiarativa
+    Espongono solo `timestamp`, `topic_slug`, `variables`, e opzionalmente
+    `compiled_prompt` sul dettaglio.
+
+  contact:
+    name: Documentazione di progetto
+    url: file:///./TAPPA1_decisioni_e_contratti.md
+
+  license:
+    name: GPL-3.0
+    identifier: GPL-3.0-or-later
+
+servers:
+  - url: http://localhost:1303
+    description: Dev locale (porta esposta da docker-compose)
+  - url: http://{host}:{port}
+    description: Deploy in LAN
+    variables:
+      host:
+        default: chatbot.lan
+        description: Hostname o IP del server
+      port:
+        default: "1303"
+        description: Porta pubblica nginx
+
+tags:
+  - name: session
+    description: Ciclo di vita della sessione (bootstrap, purge)
+  - name: episodic
+    description: Memoria episodica (status, export, import, reset)
+  - name: logs
+    description: Log applicativi (lista, dettaglio)
+
+# =============================================================================
+# PATHS
+# =============================================================================
+
+paths:
+
+  # ---------------------------------------------------------------------------
+  # SESSION BOOTSTRAP
+  # ---------------------------------------------------------------------------
+  /public/api/session/{session_id}/bootstrap:
+    post:
+      tags: [session]
+      summary: Inizializza una sessione con topic, variabili e compiled prompt
+      description: |
+        Invocato dal frontend al primo invio del messaggio utente.
+        Persiste il contesto di sessione in `data/sessions/<sid>.json`
+        e aggiunge una riga di log JSONL con `event: bootstrap`.
+
+        Una sessione può essere bootstrappata una sola volta. Il secondo
+        tentativo per lo stesso `session_id` restituisce 409.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BootstrapRequest'
+            examples:
+              supportoProdotto:
+                value:
+                  topic_slug: supporto-prodotto
+                  variables:
+                    product_name: XYZ Suite
+                    customer_name: Mario Rossi
+                    environment: produzione
+                  compiled_prompt: |
+                    Sei un assistente specializzato nel prodotto XYZ Suite.
+                    Contesto:
+                    - Cliente: Mario Rossi
+                    - Ambiente: produzione
+                  prompt_edited: false
+      responses:
+        '201':
+          description: Sessione inizializzata con successo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Sessione già bootstrappata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: already_bootstrapped
+                message: La sessione s-1f3c... è già stata inizializzata.
+
+  # ---------------------------------------------------------------------------
+  # SESSION PURGE
+  # ---------------------------------------------------------------------------
+  /public/api/session/{session_id}/purge:
+    post:
+      tags: [session]
+      summary: Cleanup totale della sessione
+      description: |
+        Elimina file di bootstrap e vettori episodica.
+        Idempotente: chiamarlo su sessione inesistente restituisce 200.
+
+        Chiamato dal frontend su `beforeunload`/`pagehide` via
+        `navigator.sendBeacon`. Deve rispondere velocemente;
+        l'implementazione è fire-and-forget lato client.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Purge completato (o sessione non esistente)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurgeResponse'
+
+  # ---------------------------------------------------------------------------
+  # EPISODIC STATUS
+  # ---------------------------------------------------------------------------
+  /public/api/session/{session_id}/episodic/status:
+    get:
+      tags: [episodic]
+      summary: Stato sintetico della memoria episodica
+      description: |
+        Restituisce informazioni sintetiche per il pannello di UI:
+        stato logico (`empty`/`present`/`imported`/`reset`), numero di
+        item, dimensione stimata, ultimo update.
+
+        Il campo `state` è uno stato UI-friendly mantenuto in
+        `data/sessions/<sid>.meta.json` dal plugin, non lo stato grezzo
+        di Qdrant.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Stato corrente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodicStatus'
+
+  # ---------------------------------------------------------------------------
+  # EPISODIC EXPORT
+  # ---------------------------------------------------------------------------
+  /public/api/session/{session_id}/episodic/export:
+    get:
+      tags: [episodic]
+      summary: Scarica la sessione come JSON reimportabile
+      description: |
+        Restituisce il JSON completo della sessione: bootstrap (topic,
+        variabili, compiled_prompt), embedder fingerprint, tutti gli
+        item episodici con embedding.
+
+        Il file risultante è sufficiente per riprendere la conversazione
+        via import su un'altra istanza (purché con stesso embedder).
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: JSON di sessione
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Attachment con filename `session-<sid>.json`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EpisodicSession'
+        '404':
+          description: Sessione non trovata (mai bootstrappata)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ---------------------------------------------------------------------------
+  # EPISODIC IMPORT
+  # ---------------------------------------------------------------------------
+  /public/api/session/{session_id}/episodic/import:
+    post:
+      tags: [episodic]
+      summary: Sostituisce la sessione corrente con quella del file
+      description: |
+        **Operazione distruttiva e atomica**: sostituisce bootstrap e
+        tutti i vettori episodici della sessione con quelli del file.
+
+        Il `session_id` del file viene ignorato — prevale quello in URL.
+        Questo permette di importare nel proprio browser una sessione
+        esportata da altri.
+
+        Verifica fingerprint embedder: se `file.embedder.fingerprint`
+        non coincide con l'istanza corrente, **nessuna modifica**
+        viene applicata e si riceve 409.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EpisodicSession'
+      responses:
+        '200':
+          description: Import completato
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Embedder fingerprint mismatch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmbedderMismatchError'
+        '413':
+          description: Payload troppo grande (> 20 MB)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  # ---------------------------------------------------------------------------
+  # EPISODIC RESET
+  # ---------------------------------------------------------------------------
+  /public/api/session/{session_id}/episodic/reset:
+    post:
+      tags: [episodic]
+      summary: Svuota la memoria episodica della sessione
+      description: |
+        Rimuove TUTTI i vettori episodici della sessione.
+        Il bootstrap (topic, variabili, compiled_prompt) resta intatto:
+        la conversazione può continuare da zero sullo stesso topic.
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Reset completato
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResetResponse'
+
+  # ---------------------------------------------------------------------------
+  # LOGS LIST
+  # ---------------------------------------------------------------------------
+  /public/api/logs:
+    get:
+      tags: [logs]
+      summary: Lista paginata dei log applicativi
+      description: |
+        Restituisce record con campi ridotti (`log_id`, `timestamp`,
+        `topic_slug`, `variables`) — **mai** `compiled_prompt`,
+        `session_id`, o contenuto di chat.
+
+        Se `date` non è specificato, restituisce gli ultimi `limit`
+        record globali (scan inverso dei file dal più recente).
+        Se `date` è specificato, legge solo il file di quel giorno.
+      parameters:
+        - name: date
+          in: query
+          required: false
+          description: Data UTC del file da leggere, formato `YYYY-MM-DD`
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}-\d{2}$'
+          example: '2026-04-18'
+        - name: topic
+          in: query
+          required: false
+          description: Filtra per `topic_slug`
+          schema:
+            type: string
+          example: supporto-prodotto
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Lista di log
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogListResponse'
+
+  # ---------------------------------------------------------------------------
+  # LOG DETAIL
+  # ---------------------------------------------------------------------------
+  /public/api/logs/{log_id}:
+    get:
+      tags: [logs]
+      summary: Dettaglio di un singolo log (include compiled_prompt)
+      description: |
+        Restituisce tutti i campi visibili pubblicamente del record,
+        incluso `compiled_prompt`. **Non** include `session_id` né
+        cronologia di chat.
+      parameters:
+        - name: log_id
+          in: path
+          required: true
+          description: Formato `YYYY-MM-DD-NNNN`
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}-\d{2}-\d{4}$'
+          example: '2026-04-18-0001'
+      responses:
+        '200':
+          description: Dettaglio log
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogDetail'
+        '404':
+          description: Log non trovato
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+# =============================================================================
+# COMPONENTS
+# =============================================================================
+
+components:
+
+  # ---------------------------------------------------------------------------
+  # PARAMETERS (path comuni)
+  # ---------------------------------------------------------------------------
+  parameters:
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      description: |
+        Identificatore di sessione effimero, generato dal frontend.
+        Formato suggerito: `s-<uuid4>`.
+        Coincide con `user_id` lato CCat.
+      schema:
+        type: string
+        pattern: '^s-[a-zA-Z0-9-]+$'
+        minLength: 3
+        maxLength: 64
+      example: s-1f3c4d5e-7b2a-4f8c-9e1d-3a6f8b9c2d4e
+
+  # ---------------------------------------------------------------------------
+  # RESPONSES (comuni)
+  # ---------------------------------------------------------------------------
+  responses:
+    BadRequest:
+      description: Richiesta malformata o con schema non valido
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: bad_request
+            message: Campo 'topic_slug' mancante.
+
+  # ---------------------------------------------------------------------------
+  # SCHEMAS
+  # ---------------------------------------------------------------------------
+  schemas:
+
+    # --- Sessione: richieste e risposte ----------------------------------
+
+    BootstrapRequest:
+      type: object
+      required: [topic_slug, variables, compiled_prompt, prompt_edited]
+      additionalProperties: false
+      properties:
+        topic_slug:
+          type: string
+          description: Slug del topic scelto, deve esistere nel dominio
+          pattern: '^[a-z0-9][a-z0-9-]*$'
+          maxLength: 64
+        variables:
+          type: object
+          description: Valori correnti delle variabili del topic
+          additionalProperties:
+            type: string
+        compiled_prompt:
+          type: string
+          description: Prompt compilato da Nunjucks nel frontend
+          minLength: 1
+        prompt_edited:
+          type: boolean
+          description: True se l'utente ha editato il prompt compilato
+
+    BootstrapResponse:
+      type: object
+      required: [session_id, bootstrapped_at]
+      properties:
+        session_id:
+          type: string
+        bootstrapped_at:
+          type: string
+          format: date-time
+
+    PurgeResponse:
+      type: object
+      required: [session_id, purged]
+      properties:
+        session_id:
+          type: string
+        purged:
+          type: boolean
+
+    # --- Episodica: status ------------------------------------------------
+
+    EpisodicStatus:
+      type: object
+      required: [session_id, state, bootstrapped]
+      properties:
+        session_id:
+          type: string
+        state:
+          type: string
+          enum: [empty, present, imported, reset]
+          description: |
+            Stato UI-friendly:
+            - `empty`: nessun item
+            - `present`: presenti item di conversazione in corso
+            - `imported`: l'ultima operazione è stato un import
+            - `reset`: l'ultima operazione è stato un reset
+        item_count:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Numero di item episodici (vettori in Qdrant)
+        estimated_bytes:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Stima del payload JSON esportabile
+        last_activity_at:
+          type: string
+          format: date-time
+          nullable: true
+        bootstrapped:
+          type: boolean
+          description: La sessione ha ricevuto il bootstrap
+
+    # --- Episodica: export/import (stesso schema, round-trippable) -------
+
+    Embedder:
+      type: object
+      required: [provider, model, dimensions, fingerprint]
+      additionalProperties: false
+      properties:
+        provider:
+          type: string
+          description: Provider dell'embedder (es. "ollama", "openai")
+          example: ollama
+        model:
+          type: string
+          description: Nome del modello
+          example: nomic-embed-text
+        dimensions:
+          type: integer
+          minimum: 1
+          example: 768
+        fingerprint:
+          type: string
+          description: |
+            `sha256:` + hex(sha256(provider + ":" + model + ":" + dimensions)).
+            Se non coincide con l'istanza, l'import viene rifiutato.
+          pattern: '^sha256:[0-9a-f]{64}$'
+
+    EpisodicItem:
+      type: object
+      required: [id, role, text, timestamp, embedding]
+      properties:
+        id:
+          type: string
+          description: Identificatore stabile dell'item (es. "mem-1")
+        role:
+          type: string
+          enum: [user, assistant]
+        text:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          description: Dict libero (turn, source, ...)
+          additionalProperties: true
+        embedding:
+          type: array
+          items:
+            type: number
+          description: |
+            Vettore. Deve avere `dimensions` == embedder.dimensions.
+            Obbligatorio in v1 (no rigenerazione automatica).
+
+    EpisodicSession:
+      type: object
+      required:
+        - format
+        - format_version
+        - session_id
+        - topic_slug
+        - variables
+        - compiled_prompt
+        - prompt_edited
+        - created_at
+        - last_activity_at
+        - embedder
+        - episodic_items
+      additionalProperties: false
+      properties:
+        format:
+          type: string
+          const: ccat-episodic-session
+        format_version:
+          type: string
+          const: '1.0.0'
+        session_id:
+          type: string
+          description: |
+            Id della sessione di origine. All'import viene IGNORATO e
+            sostituito da quello in URL.
+        topic_slug:
+          type: string
+        variables:
+          type: object
+          additionalProperties:
+            type: string
+        compiled_prompt:
+          type: string
+        prompt_edited:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+        embedder:
+          $ref: '#/components/schemas/Embedder'
+        episodic_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EpisodicItem'
+
+    ImportResponse:
+      type: object
+      required: [session_id, items_imported, state]
+      properties:
+        session_id:
+          type: string
+        items_imported:
+          type: integer
+          minimum: 0
+        state:
+          type: string
+          const: imported
+
+    ResetResponse:
+      type: object
+      required: [session_id, state]
+      properties:
+        session_id:
+          type: string
+        state:
+          type: string
+          const: reset
+
+    # --- Log --------------------------------------------------------------
+
+    LogListItem:
+      type: object
+      description: Record ridotto visibile nella lista log
+      required: [log_id, timestamp, topic_slug, variables]
+      additionalProperties: false
+      properties:
+        log_id:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}-\d{4}$'
+        timestamp:
+          type: string
+          format: date-time
+        topic_slug:
+          type: string
+        variables:
+          type: object
+          additionalProperties:
+            type: string
+
+    LogListResponse:
+      type: object
+      required: [total, items]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+          description: Totale filtrato (pre-pagination)
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogListItem'
+
+    LogDetail:
+      type: object
+      description: |
+        Dettaglio log: include `compiled_prompt` e `prompt_edited`, NON
+        include `session_id` né cronologia di chat.
+      required:
+        - log_id
+        - timestamp
+        - topic_slug
+        - variables
+        - compiled_prompt
+        - prompt_edited
+      additionalProperties: false
+      properties:
+        log_id:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        topic_slug:
+          type: string
+        variables:
+          type: object
+          additionalProperties:
+            type: string
+        compiled_prompt:
+          type: string
+        prompt_edited:
+          type: boolean
+
+    # --- Errori -----------------------------------------------------------
+
+    ErrorResponse:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          description: Slug machine-readable dell'errore
+          examples: [bad_request, not_found, already_bootstrapped]
+        message:
+          type: string
+          description: Messaggio leggibile per l'utente o per il debug
+
+    EmbedderMismatchError:
+      type: object
+      required: [error, file_fingerprint, instance_fingerprint]
+      properties:
+        error:
+          type: string
+          const: embedder_mismatch
+        message:
+          type: string
+          example: |
+            L'embedder usato per produrre il file non coincide con
+            quello dell'istanza corrente.
+        file_fingerprint:
+          type: string
+          pattern: '^sha256:[0-9a-f]{64}$'
+        instance_fingerprint:
+          type: string
+          pattern: '^sha256:[0-9a-f]{64}$'

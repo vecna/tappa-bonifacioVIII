@@ -1,0 +1,185 @@
+# =============================================================================
+# docker-compose.yml
+# =============================================================================
+#
+# Scopo:
+#   Definisce i due servizi che compongono il prototipo:
+#     - cat:    Cheshire Cat v1 (LLM agent backend)
+#     - nginx:  reverse proxy che espone tutto su PUBLIC_PORT e serve
+#               il frontend statico
+#
+#   Ollama NON è in questo file: gira sull'host e viene raggiunto dal
+#   container cat via host.docker.internal. Vedere SETUP.md § 2.
+#
+# Fase:
+#   Richiede .env creato da .env.example.
+#   Si avvia con: docker compose up -d
+#   Si ferma con: docker compose down
+#
+# Volumi e persistenza:
+#   - cat/plugins:  codice del nostro plugin (bind mount, hot reload in dev)
+#   - cat/data:     runtime state persistente (Qdrant, sessioni, log)
+#   - data:         I/O della pipeline documentale (tappa 9)
+#   - nginx/conf.d: config vhost (bind mount, riflesso immediato al restart)
+#   - nginx/auth:   .htpasswd per Basic Auth su /admin
+#   - frontend:     statici serviti da nginx
+#
+# Vedere anche:
+#   .env.example        (parametrizzazione)
+#   TAPPA1 § 2          (architettura runtime)
+#   MAINTENANCE.md      (operazioni ricorrenti)
+#
+# =============================================================================
+
+
+# La versione del formato compose. "3.8" è sufficiente per tutto ciò
+# che usiamo e compatibile con Docker Compose v2 (Docker ≥ 20).
+# Nota: dai compose recenti (2.20+) il campo `version` è deprecato ma
+# innocuo. Lasciato per chiarezza.
+version: "3.8"
+
+
+# =============================================================================
+# SERVIZI
+# =============================================================================
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # CHESHIRE CAT CORE
+  # ---------------------------------------------------------------------------
+  # Container principale: server HTTP + WebSocket che fa da orchestratore
+  # tra LLM, embedder, memoria vettoriale (Qdrant embedded) e i plugin.
+  #
+  # Espone internamente la porta 80. NON la pubblichiamo sull'host:
+  # tutto il traffico passa da nginx.
+  # ---------------------------------------------------------------------------
+  cat:
+    image: ghcr.io/cheshire-cat-ai/core:${CCAT_IMAGE_TAG:-1.9.2}
+    container_name: chatbot_cat
+    restart: unless-stopped
+
+    # La porta 80 del container NON è mappata sull'host. È accessibile
+    # solo dalla rete docker interna (cioè da nginx).
+    expose:
+      - "80"
+
+    environment:
+      # Vedere commenti in .env.example per significato di ogni variabile.
+      CCAT_LOG_LEVEL: ${CCAT_LOG_LEVEL:-INFO}
+      CCAT_DEBUG: ${CCAT_DEBUG:-false}
+      CCAT_CORE_HOST: ${CCAT_CORE_HOST:-localhost}
+      CCAT_CORE_PORT: ${CCAT_CORE_PORT:-1303}
+      CCAT_HTTPS_PROXY_MODE: ${CCAT_HTTPS_PROXY_MODE:-true}
+      CCAT_CORS_ALLOWED_ORIGINS: ${CCAT_CORS_ALLOWED_ORIGINS:-*}
+      CCAT_API_KEY: ${CCAT_API_KEY:-}
+      CCAT_API_KEY_WS: ${CCAT_API_KEY_WS:-}
+
+      # Variabili consumate dal plugin custom (tappa 6 in avanti).
+      # Il plugin le legge via os.environ.
+      PLUGIN_SESSION_TTL_HOURS: ${PLUGIN_SESSION_TTL_HOURS:-24}
+      PLUGIN_CLEANUP_INTERVAL_MIN: ${PLUGIN_CLEANUP_INTERVAL_MIN:-30}
+      PLUGIN_LOG_RETENTION_DAYS: ${PLUGIN_LOG_RETENTION_DAYS:-0}
+
+    volumes:
+      # Plugin custom in bind mount: modifiche al codice sono visibili
+      # subito. In dev con CCAT_DEBUG=true il Cat ricarica il plugin al
+      # cambio file.
+      - ${HOST_CAT_PLUGINS:-./cat/plugins}:/app/cat/plugins
+
+      # Stato persistente del Cat:
+      #   - long_term_memory/  (Qdrant embedded con le memorie)
+      #   - metadata.json      (LLM/embedder configurati)
+      #   - sessions/          (file bootstrap del plugin)
+      #   - logs/              (JSONL append-only del plugin)
+      - ${HOST_CAT_DATA:-./cat/data}:/app/cat/data
+
+      # Pipeline documentale (tappa 9). Mountato anche qui perché
+      # gli script di preprocess e ingest girano dentro questo container.
+      - ${HOST_DATA_PIPELINE:-./data}:/app/data
+
+    # Permette al container di raggiungere i servizi dell'host (Ollama)
+    # come "host.docker.internal" anche su Linux, dove non è il default.
+    # Su macOS/Windows è già risolto automaticamente ma non fa danno.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    # Healthcheck: ping sull'endpoint root del core. Il Cat al boot fa
+    # parecchi setup (carica plugin, inizializza Qdrant) e può impiegare
+    # 30-60 secondi. start_period gli dà tempo prima di marcare unhealthy.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost/')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
+
+  # ---------------------------------------------------------------------------
+  # NGINX REVERSE PROXY
+  # ---------------------------------------------------------------------------
+  # Unico punto di ingresso dal mondo esterno.
+  #
+  # Responsabilità:
+  #   - servire i file statici del frontend (/, /logs, /about, /assets/...)
+  #   - servire i file YAML del dominio (/domain/...)
+  #   - proxy HTTP verso il plugin (/public/api/*)
+  #   - proxy WebSocket verso il Cat (/ws/*)
+  #   - proxy HTTP verso l'admin CCat (/admin) dietro Basic Auth
+  #
+  # La config dettagliata è in nginx/conf.d/site.conf.
+  # ---------------------------------------------------------------------------
+  nginx:
+    image: nginx:${NGINX_IMAGE_TAG:-1.27-alpine}
+    container_name: chatbot_nginx
+    restart: unless-stopped
+
+    # L'unica porta esposta verso l'host. La mappatura è:
+    #   host:${PUBLIC_PORT}  →  container:80
+    # Il browser apre http://<host>:1303 che arriva a nginx, che fa
+    # static serve o proxy a seconda del path.
+    ports:
+      - "${PUBLIC_PORT:-1303}:80"
+
+    volumes:
+      # Config vhost. :ro perché nginx non deve scriverci.
+      - ${HOST_NGINX_CONF:-./nginx/conf.d}:/etc/nginx/conf.d:ro
+
+      # .htpasswd per Basic Auth su /admin. :ro: generato dall'host
+      # tramite scripts/manage_htpasswd.sh, nginx lo legge e basta.
+      - ${HOST_NGINX_AUTH:-./nginx/auth}:/etc/nginx/auth:ro
+
+      # File statici del frontend. :ro: nginx non deve scriverci.
+      - ${HOST_FRONTEND:-./frontend}:/usr/share/nginx/html:ro
+
+    # nginx deve partire DOPO il cat. "service_healthy" aspetta che
+    # l'healthcheck del cat passi, così al primo accesso da browser
+    # il cat è già pronto e non rispondiamo con 502 sulle API/WS.
+    # Le richieste a file statici funzionano comunque immediatamente.
+    depends_on:
+      cat:
+        condition: service_healthy
+
+
+# =============================================================================
+# RETE
+# =============================================================================
+# Non definiamo reti custom: docker compose crea automaticamente una rete
+# bridge chiamata "<nome-directory>_default" in cui i container si vedono
+# per nome di servizio. Dentro nginx, il cat si raggiunge come "cat:80".
+#
+# Nessun container (tranne nginx via ports:) è raggiungibile dall'host.
+# Questo è un vantaggio di sicurezza: porta 80 del Cat non è esposta,
+# nessuno sulla LAN può saltare nginx.
+# =============================================================================
+
+
+# =============================================================================
+# VOLUMI
+# =============================================================================
+# Tutti i volumi sono bind mount verso directory del repo (definite in
+# .env). Non usiamo named volume perché:
+#   - bind mount permette backup/ispezione diretta da file manager
+#   - il codice del plugin deve essere modificabile senza docker exec
+#   - la cartella data/ del preprocess deve essere scrivibile dall'utente
+# =============================================================================

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<!--
+  ============================================================================
+  frontend/about.html — PAGINA ABOUT
+  ============================================================================
+  Pagina statica informativa, senza JavaScript (niente moduli importati).
+  Struttura: header con navigazione, sezione unica con i contenuti,
+  footer.
+
+  Contenuto:
+    - Cos'è Chatbot CCat
+    - Come funziona una sessione
+    - Privacy
+    - Deploy e stack
+    - Link utili
+
+  Vedi anche: TAPPA1 § 4.3, § 6.7, § 6.6 (privacy log)
+  ============================================================================
+-->
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chatbot CCat — About</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+</head>
+<body>
+
+  <header class="topbar" role="banner">
+    <div class="brand">🐈 Chatbot CCat</div>
+    <nav aria-label="Navigazione principale">
+      <a href="/">Chat</a>
+      <a href="/logs">Log</a>
+      <a href="/about" aria-current="page">About</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2>Chatbot CCat</h2>
+      <div class="panel-body">
+
+        <p>
+          Prototipo di chatbot web basato su
+          <a href="https://cheshirecat.ai/" target="_blank" rel="noopener">Cheshire Cat AI v1</a>
+          con knowledge base dichiarativa preconfigurata e argomenti
+          caricati da file YAML. Pensato per ambienti LAN o semi-trusted
+          come strumento di sperimentazione personale o di piccolo team.
+        </p>
+
+        <h3 style="margin-top: var(--sp-4);">Come funziona una sessione</h3>
+        <p>
+          All'apertura della pagina viene creata una nuova sessione effimera
+          identificata da un id casuale generato nel browser. Scegli un
+          argomento, compili le variabili iniziali e vedi il prompt
+          compilato che verrà inviato al bot al primo messaggio. Prima del
+          primo invio puoi modificare tutto; dopo il primo invio il prompt
+          si blocca e la conversazione continua liberamente con streaming
+          dei token in tempo reale.
+        </p>
+
+        <p>
+          La sessione scompare al reload della pagina e dopo un periodo di
+          inattività configurabile (default: 24 ore). Per riprendere una
+          conversazione, <strong>esporta</strong> la memoria episodica come
+          file JSON prima di chiudere la tab, e <strong>reimportala</strong>
+          in una nuova sessione. Il file contiene tutti gli embedding,
+          quindi l'import ricostruisce la conversazione al dettaglio di
+          memoria del Cat.
+        </p>
+
+        <h3 style="margin-top: var(--sp-4);">Privacy</h3>
+        <p>
+          La pagina <a href="/logs">Log</a> pubblica contiene solo metadati
+          sui prompt inviati: timestamp, argomento, variabili iniziali e
+          prompt compilato (visibile espandendo un record). <strong>Non</strong>
+          sono registrati il testo dei messaggi scambiati, le risposte del
+          bot, i contenuti della memoria episodica o del documento
+          dichiarativo. Le sessioni sono isolate: nessun utente può leggere
+          la memoria episodica di un altro.
+        </p>
+
+        <h3 style="margin-top: var(--sp-4);">Deploy e stack</h3>
+        <p>
+          Frontend statico (HTML/CSS/JS vanilla, moduli ES, senza build
+          step), backend Cheshire Cat v1 con un plugin custom dedicato al
+          bootstrap di sessione e alla gestione della memoria episodica.
+          Reverse proxy nginx con Basic Auth sull'admin. Deploy via
+          <code>docker compose</code>. LLM ed embedder via
+          <a href="https://ollama.com/" target="_blank" rel="noopener">Ollama</a>
+          locale o remoto sulla LAN.
+        </p>
+
+        <h3 style="margin-top: var(--sp-4);">Architettura e codice</h3>
+        <p>
+          Il codice sorgente include un file di decisioni architetturali
+          (<code>TAPPA1_decisioni_e_contratti.md</code>), specifica OpenAPI
+          degli endpoint del plugin (<code>docs/openapi.yaml</code>) e
+          documentazione operativa (<code>SETUP.md</code>,
+          <code>MAINTENANCE.md</code>).
+        </p>
+
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer" role="contentinfo">
+    <div>Chatbot CCat</div>
+    <div><a href="/">← torna alla chat</a></div>
+  </footer>
+
+</body>
+</html>

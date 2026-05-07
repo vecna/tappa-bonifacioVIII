@@ -1,0 +1,38 @@
+# =============================================================================
+# preprocess_rules.yaml — regole per scripts/preprocess_docs.py
+# =============================================================================
+#
+# File OPZIONALE. Se assente, i documenti vengono processati in base al
+# default per estensione (vedi EXTENSION_DEFAULTS in preprocess_docs.py):
+#   .md, .markdown  -> clean-markdown
+#   .txt, .text     -> plain-text
+#   .pdf            -> pass-through
+#
+# Le regole in questo file PRECEDONO i default. Si applica la prima
+# regola che matcha il path relativo rispetto a data/raw/.
+# Pattern: fnmatch (glob con * e ?, supporta subdirectory con /).
+# Strategie valide: clean-markdown | plain-text | pass-through
+#
+# =============================================================================
+
+rules:
+
+  # Esempio: sottodirectory "verbatim/" → lascia tutto invariato, anche
+  # se i file sono .md o .txt. Utile per testi citati letteralmente
+  # (verbali, trascrizioni) che non vogliamo sia "pulita".
+  # - match: "verbatim/*"
+  #   strategy: pass-through
+
+  # Esempio: i report trimestrali sono PDF strutturati, li lasciamo
+  # cosi' come sono (il Cat ha parser PDF nativo).
+  # - match: "reports/*.pdf"
+  #   strategy: pass-through
+
+  # Esempio: file di appunti con estensione .notes.md sono trattati
+  # come testo semplice (niente conservazione di struttura markdown).
+  # - match: "*.notes.md"
+  #   strategy: plain-text
+
+  # Lascia questo file vuoto (o cancella l'elenco) per fare affidamento
+  # esclusivamente sui default per estensione. La presenza di questo
+  # file con "rules: []" e' equivalente alla sua assenza.

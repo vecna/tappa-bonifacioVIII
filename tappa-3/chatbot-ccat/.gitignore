@@ -1,0 +1,65 @@
+# =============================================================================
+# .gitignore
+# =============================================================================
+# Scopo: esclude dal versionamento file e cartelle che sono:
+#   - segreti (credenziali, .env locale)
+#   - runtime state (memorie, sessioni, log)
+#   - rigenerabili (output della pipeline documentale, cache)
+#   - specifici del sistema operativo o dell'editor
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Segreti e configurazione locale
+# ---------------------------------------------------------------------------
+.env
+.env.local
+.env.*.local
+
+# Credenziali Basic Auth: generate sulla macchina, mai in git
+nginx/auth/.htpasswd
+
+# ---------------------------------------------------------------------------
+# Runtime state del Cheshire Cat
+# ---------------------------------------------------------------------------
+# Tutto ciò che il Cat e il plugin scrivono a runtime finisce qui.
+# Il .gitkeep mantiene la directory presente dopo un clone.
+cat/data/*
+!cat/data/.gitkeep
+
+# ---------------------------------------------------------------------------
+# Pipeline documentale
+# ---------------------------------------------------------------------------
+# I documenti raw e processati sono tipicamente troppo pesanti e/o
+# privati per il versionamento. Se hai bisogno di condividerli,
+# usa un data store separato (S3, NFS, repo LFS dedicato).
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# ---------------------------------------------------------------------------
+# Plugin custom: Python bytecode
+# ---------------------------------------------------------------------------
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---------------------------------------------------------------------------
+# Editor e OS
+# ---------------------------------------------------------------------------
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+Thumbs.db
+
+# ---------------------------------------------------------------------------
+# Logs di debug locali (non applicativi)
+# ---------------------------------------------------------------------------
+*.log

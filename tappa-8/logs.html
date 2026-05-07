@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<!--
+  ============================================================================
+  frontend/logs.html — PAGINA LOG (tappa 8)
+  ============================================================================
+
+  Scopo:
+    Registro pubblico dei log applicativi. Lista con filtri minimi,
+    click su una riga per espandere il compiled_prompt.
+
+  Privacy (TAPPA1 § 6.6):
+    Mostra SOLO:
+      - timestamp, topic_slug, variables (sempre)
+      - compiled_prompt, prompt_edited (al click di espansione)
+    NON mostra:
+      - session_id
+      - cronologia dei messaggi di chat
+      - risposte del bot
+      - memorie episodiche
+
+  Script loading:
+    - logs.js è un modulo ES standalone (non condivide state.js con
+      la pagina chat: logs è read-only, non serve pub/sub).
+    - Nessun vendor JS (niente Nunjucks/js-yaml qui).
+
+  Vedi anche:
+    assets/js/logs.js
+    cat/plugins/custom_session_plugin/logs.py
+    cat/plugins/custom_session_plugin/endpoints.py
+    docs/openapi.yaml (LogListResponse, LogDetail)
+  ============================================================================
+-->
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chatbot CCat — Log</title>
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <script type="module" src="/assets/js/logs.js"></script>
+</head>
+<body>
+
+  <header class="topbar" role="banner">
+    <div class="brand">🐈 Chatbot CCat</div>
+    <nav aria-label="Navigazione principale">
+      <a href="/">Chat</a>
+      <a href="/logs" aria-current="page">Log</a>
+      <a href="/about">About</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="h-logs">
+      <h2 id="h-logs">Log applicativi</h2>
+      <div class="panel-body">
+        <p style="color: var(--c-text-muted); font-size: var(--fs-sm);">
+          Registro pubblico dei prompt usati per inizializzare le sessioni e dei turni
+          di conversazione. Mostra <strong>solo</strong> timestamp, argomento e variabili
+          iniziali; il prompt compilato è visibile espandendo un record.
+          <strong>Non sono registrati</strong> messaggi di chat né risposte del bot.
+        </p>
+
+        <!-- ========================================================
+             Filtri
+             ======================================================== -->
+        <div class="logs-filters">
+          <div>
+            <label for="filter-date">Data (UTC)</label>
+            <input type="date" id="filter-date">
+          </div>
+          <div>
+            <label for="filter-topic">Argomento</label>
+            <input type="text" id="filter-topic" placeholder="es. supporto-prodotto">
+          </div>
+          <div class="logs-filter-actions">
+            <button type="button" id="filter-apply" class="primary">Applica filtri</button>
+            <button type="button" id="filter-reset">Azzera</button>
+          </div>
+        </div>
+
+        <!-- ========================================================
+             Stato caricamento / nessun risultato
+             ======================================================== -->
+        <div id="logs-status" class="logs-status" hidden></div>
+
+        <!-- ========================================================
+             Lista risultati
+             ======================================================== -->
+        <div id="logs-container"></div>
+
+        <!-- ========================================================
+             Paginazione
+             ======================================================== -->
+        <div id="logs-pagination" class="logs-pagination" hidden>
+          <button type="button" id="page-prev">← Precedenti</button>
+          <span id="page-info" class="logs-page-info">—</span>
+          <button type="button" id="page-next">Successivi →</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer" role="contentinfo">
+    <div>Chatbot CCat — pagina log</div>
+    <div><a href="/">← torna alla chat</a></div>
+  </footer>
+
+</body>
+</html>

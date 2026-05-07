@@ -1,0 +1,21 @@
+# =============================================================================
+# frontend/domain/list.yaml
+# =============================================================================
+#
+# Scopo:
+#   Indice degli argomenti (topic) disponibili al chatbot. Il frontend
+#   legge questo file via fetch('/domain/list.yaml') all'avvio e, per
+#   ogni slug elencato, prova a caricare frontend/domain/<slug>/topic.yaml.
+#
+# Fase attuale:
+#   Tappa 2 — vuoto. Argomenti di esempio arrivano alla tappa 4 con
+#   il loader e il validator frontend.
+#
+# Schema:
+#   topics: lista di stringhe (slug). Ogni slug deve corrispondere a
+#           una cartella frontend/domain/<slug>/ contenente topic.yaml.
+#   Regole di validazione dettagliate: TAPPA1 § 4.1 e § 4.3.
+#
+# =============================================================================
+
+topics: []

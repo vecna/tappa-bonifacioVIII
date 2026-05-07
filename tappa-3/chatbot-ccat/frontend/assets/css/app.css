@@ -1,0 +1,508 @@
+/* =============================================================================
+ * file: frontend/assets/css/app.css
+ * =============================================================================
+ *
+ * Scopo:
+ *   Stile di base per le pagine del frontend. Layout, tipografia,
+ *   componenti card, form, stati (placeholder, highlight variabili,
+ *   fase preflight/active).
+ *
+ * Fase:
+ *   Applicato sempre. Caricato via <link> in index.html, logs.html,
+ *   about.html.
+ *
+ * Filosofia:
+ *   - Nessun framework CSS (vincolo di progetto).
+ *   - Custom properties per colori/spacing: permette un eventuale tema
+ *     scuro in futuro cambiando solo le variabili.
+ *   - Layout single-column semplice. Il pubblico è interno/tecnico,
+ *     non serve una estetica elaborata.
+ *   - Classi di fase sul body (.phase-preflight / .phase-active) per
+ *     variare visibilità/disabled dei controlli senza JS.
+ *
+ * Vedi anche:
+ *   ui.js (applica/toggle le classi di fase sul body)
+ *   index.html (DOM di riferimento)
+ * ============================================================================= */
+
+
+/* -----------------------------------------------------------------------------
+ * VARIABILI — palette, spacing, bordi
+ * ----------------------------------------------------------------------------- */
+
+:root {
+  /* Palette neutra con accento blu freddo */
+  --c-bg:            #f6f7f9;
+  --c-surface:       #ffffff;
+  --c-border:        #e2e8f0;
+  --c-border-strong: #cbd5e1;
+  --c-text:          #1e293b;
+  --c-text-muted:    #64748b;
+  --c-text-soft:     #94a3b8;
+  --c-accent:        #2563eb;
+  --c-accent-hover:  #1d4ed8;
+  --c-success:       #16a34a;
+  --c-warning-bg:    #fef3c7;
+  --c-warning-text:  #92400e;
+  --c-error-bg:      #fee2e2;
+  --c-error-text:    #991b1b;
+  --c-mark-bg:       #fef08a; /* giallo tenue per evidenziazione variabili */
+
+  /* Spacing scale */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+  --sp-8: 3rem;
+
+  /* Tipografia */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --fs-sm: 0.875rem;
+  --fs-base: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.5rem;
+
+  /* Bordi e ombre */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+
+/* -----------------------------------------------------------------------------
+ * RESET LEGGERO
+ * ----------------------------------------------------------------------------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  color: var(--c-text);
+  background: var(--c-bg);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+h1, h2, h3, h4 { margin: 0 0 var(--sp-3); line-height: 1.25; }
+h1 { font-size: var(--fs-xl); }
+h2 { font-size: var(--fs-lg); }
+h3 { font-size: var(--fs-base); font-weight: 600; }
+
+p { margin: 0 0 var(--sp-3); }
+p:last-child { margin-bottom: 0; }
+
+a { color: var(--c-accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+  background: var(--c-border);
+  padding: 0.1em 0.3em;
+  border-radius: var(--radius-sm);
+}
+
+
+/* -----------------------------------------------------------------------------
+ * LAYOUT GENERALE
+ * ----------------------------------------------------------------------------- */
+
+.topbar {
+  background: var(--c-surface);
+  border-bottom: 1px solid var(--c-border);
+  padding: var(--sp-3) var(--sp-5);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-5);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.topbar .brand {
+  font-weight: 600;
+  font-size: var(--fs-lg);
+}
+
+.topbar nav {
+  display: flex;
+  gap: var(--sp-4);
+}
+
+.topbar nav a {
+  color: var(--c-text-muted);
+  font-size: var(--fs-sm);
+}
+
+.topbar nav a[aria-current="page"] {
+  color: var(--c-text);
+  font-weight: 600;
+}
+
+main {
+  flex: 1;
+  max-width: 900px;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.footer {
+  background: var(--c-surface);
+  border-top: 1px solid var(--c-border);
+  padding: var(--sp-3) var(--sp-5);
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+
+.footer #session-id {
+  font-family: var(--font-mono);
+  color: var(--c-text-soft);
+}
+
+
+/* -----------------------------------------------------------------------------
+ * PANNELLI / CARD
+ * ----------------------------------------------------------------------------- */
+
+.panel {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  padding: var(--sp-5);
+  box-shadow: var(--shadow-sm);
+}
+
+.panel > h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.panel .panel-body > * + * {
+  margin-top: var(--sp-3);
+}
+
+.placeholder {
+  color: var(--c-text-soft);
+  font-style: italic;
+}
+
+
+/* -----------------------------------------------------------------------------
+ * ERRORI YAML (pannello di warning non bloccante)
+ * ----------------------------------------------------------------------------- */
+
+.panel.warning {
+  background: var(--c-warning-bg);
+  border-color: var(--c-warning-text);
+  color: var(--c-warning-text);
+}
+
+.panel.warning > h2 {
+  border-bottom-color: var(--c-warning-text);
+}
+
+.panel.warning ul {
+  margin: 0;
+  padding-left: var(--sp-5);
+}
+
+
+/* -----------------------------------------------------------------------------
+ * FORM
+ * ----------------------------------------------------------------------------- */
+
+label {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  margin-bottom: var(--sp-2);
+  color: var(--c-text);
+}
+
+label small {
+  font-weight: 400;
+  color: var(--c-text-muted);
+  margin-left: var(--sp-2);
+}
+
+input[type="text"],
+textarea,
+select {
+  width: 100%;
+  padding: var(--sp-3);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  background: var(--c-surface);
+  color: var(--c-text);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+input[type="text"]:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+input:disabled,
+textarea:disabled,
+select:disabled {
+  background: var(--c-bg);
+  color: var(--c-text-soft);
+  cursor: not-allowed;
+}
+
+textarea {
+  min-height: 120px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  resize: vertical;
+}
+
+.form-row {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: stretch;
+}
+
+.form-row > *:not(button) {
+  flex: 1;
+}
+
+button,
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-5);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+button:hover,
+.btn:hover {
+  background: var(--c-bg);
+  border-color: var(--c-text-muted);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+button.primary,
+.btn.primary {
+  background: var(--c-accent);
+  border-color: var(--c-accent);
+  color: #fff;
+}
+
+button.primary:hover,
+.btn.primary:hover {
+  background: var(--c-accent-hover);
+  border-color: var(--c-accent-hover);
+}
+
+button.danger {
+  color: var(--c-error-text);
+  border-color: var(--c-error-text);
+}
+
+
+/* -----------------------------------------------------------------------------
+ * PROMPT PANEL — preview highlighted + editor
+ * ----------------------------------------------------------------------------- */
+
+#prompt-preview {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  background: var(--c-bg);
+  padding: var(--sp-4);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  border: 1px solid var(--c-border);
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+/* <mark> dentro prompt-preview: evidenzia i valori delle variabili
+ * iniettati dall'utente. La decisione di tappa 1 (punto 5) è di usare
+ * <mark data-var="name">value</mark>. */
+#prompt-preview mark {
+  background: var(--c-mark-bg);
+  color: inherit;
+  padding: 0 0.15em;
+  border-radius: 2px;
+}
+
+#prompt-preview mark::before {
+  content: attr(data-var) ": ";
+  font-size: 0.75em;
+  color: var(--c-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-right: 0.2em;
+}
+
+
+/* -----------------------------------------------------------------------------
+ * CHAT AREA
+ * ----------------------------------------------------------------------------- */
+
+#chat-messages {
+  min-height: 120px;
+  max-height: 50vh;
+  overflow-y: auto;
+  background: var(--c-bg);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  padding: var(--sp-4);
+}
+
+.chat-message {
+  padding: var(--sp-3);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--sp-3);
+  max-width: 85%;
+}
+
+.chat-message.user {
+  background: var(--c-accent);
+  color: #fff;
+  margin-left: auto;
+}
+
+.chat-message.assistant {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+}
+
+
+/* -----------------------------------------------------------------------------
+ * EPISODIC STATUS
+ * ----------------------------------------------------------------------------- */
+
+.episodic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--sp-3);
+  font-size: var(--fs-sm);
+  margin-bottom: var(--sp-4);
+}
+
+.episodic-grid dt {
+  color: var(--c-text-muted);
+  font-weight: 600;
+}
+
+.episodic-grid dd {
+  margin: 0;
+  font-family: var(--font-mono);
+}
+
+.episodic-actions {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+
+/* -----------------------------------------------------------------------------
+ * INDICATORI DI STATO (pallino WS)
+ * ----------------------------------------------------------------------------- */
+
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-text-soft);
+  vertical-align: middle;
+  margin-right: var(--sp-2);
+}
+
+.status-dot.connected {
+  background: var(--c-success);
+}
+
+
+/* -----------------------------------------------------------------------------
+ * PHASE-BASED VISIBILITY
+ * ----------------------------------------------------------------------------- */
+
+/* In preflight: dropdown, variabili, prompt editor abilitati.
+ * In active: tutti disabilitati/locked. */
+body.phase-active #topic-select,
+body.phase-active #variables-form input,
+body.phase-active #variables-form textarea,
+body.phase-active #prompt-editor,
+body.phase-active #reset-session-btn-preflight {
+  /* disabilitazione visiva; l'attributo disabled è impostato da ui.js
+   * quando implementato pienamente */
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+/* In preflight la chat è compressa (informativa), in active si espande. */
+body.phase-preflight #chat-messages {
+  min-height: 80px;
+  max-height: 200px;
+}
+
+
+/* -----------------------------------------------------------------------------
+ * RESPONSIVE
+ * ----------------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  main {
+    padding: var(--sp-3);
+    gap: var(--sp-3);
+  }
+
+  .panel {
+    padding: var(--sp-4);
+  }
+
+  .episodic-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .topbar {
+    padding: var(--sp-3);
+    flex-wrap: wrap;
+  }
+}
